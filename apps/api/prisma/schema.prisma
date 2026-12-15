@@ -63,6 +63,8 @@ model User {
   orders       Order[]
   refreshTokens RefreshToken[]
   seller       Seller?
+  reviews      Review[]
+  wishlist     WishlistItem[]
 }
 
 model RefreshToken {
@@ -147,8 +149,12 @@ model Product {
   isBestseller Boolean        @default(false)
   isNewArrival Boolean        @default(false)
   isActive    Boolean         @default(true)
+  ratingAvg   Decimal         @default(0) @db.Decimal(3, 2)
+  ratingCount Int             @default(0)
   images      ProductImage[]
   variants    ProductVariant[]
+  reviews     Review[]
+  wishlistedBy WishlistItem[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -351,4 +357,43 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating      Int
+  title       String?
+  body        String
+  fit         String?
+  isVerified  Boolean  @default(false)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, isPublished])
+  @@index([createdAt])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  source    String?
+  createdAt DateTime @default(now())
 }

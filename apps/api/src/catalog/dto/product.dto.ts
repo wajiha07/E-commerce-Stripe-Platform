@@ -31,7 +31,25 @@ export class ProductQueryDto {
 
   @IsOptional()
   @IsString()
-  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name';
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name' | 'rating';
+
+  /** Comma-separated sizes, e.g. "S,M" */
+  @IsOptional()
+  @IsString()
+  size?: string;
+
+  /** Comma-separated colors, e.g. "Black,Bone" */
+  @IsOptional()
+  @IsString()
+  color?: string;
+
+  @IsOptional()
+  @IsString()
+  inStock?: string;
+
+  @IsOptional()
+  @IsString()
+  onSale?: string;
 
   @IsOptional()
   @Type(() => Number)

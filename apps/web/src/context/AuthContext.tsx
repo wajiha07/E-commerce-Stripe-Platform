@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, getRefreshToken, setTokens } from '../lib/api';
 import { getGuestId } from '../lib/guest';
 
@@ -40,6 +41,16 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
+
+  // Cart/wishlist/orders are per-user: refetch after any auth change.
+  const resetUserData = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['cart'] });
+    qc.removeQueries({ queryKey: ['wishlist'] });
+    qc.removeQueries({ queryKey: ['wishlist-ids'] });
+    qc.removeQueries({ queryKey: ['my-orders'] });
+    qc.removeQueries({ queryKey: ['addresses'] });
+  }, [qc]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -78,8 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    resetUserData();
     return data.user;
-  }, []);
+  }, [resetUserData]);
 
   const register = useCallback(
     async (payload: {
@@ -98,9 +110,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       setTokens(data.accessToken, data.refreshToken);
       setUser(data.user);
+      try {
+        await api('/cart/merge', {
+          method: 'POST',
+          body: JSON.stringify({ guestId: getGuestId() }),
+        });
+      } catch {
+        /* ignore */
+      }
+      resetUserData();
       return data.user;
     },
-    [],
+    [resetUserData],
   );
 
   const logout = useCallback(async () => {
@@ -113,8 +134,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setTokens(null, null);
       setUser(null);
+      resetUserData();
     }
-  }, []);
+  }, [resetUserData]);
 
   const value = useMemo(
     () => ({

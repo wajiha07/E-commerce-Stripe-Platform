@@ -75,6 +75,16 @@ npm run dev
 
 Coupons: `LUNAIRE10`, `WELCOME25`
 
+### Storefront features
+
+- Faceted shop (category, size, colour, price, in-stock, sale), live search overlay (press `/`), active-filter chips
+- Product reviews and ratings (verified-buyer badge, fit feedback, admin moderation at `/admin/reviews`)
+- Wishlist, recently viewed, related products, saved address book, account area (`/account`)
+- Free-shipping progress bar; free standard shipping and tax rate are driven by Admin → Settings (`shipping_defaults`) and enforced server-side
+- Newsletter signup (subscribers at `/admin/newsletter`, CSV export)
+- SEO: per-page titles/meta, Product JSON-LD, `robots.txt`; admin/seller bundles are code-split
+- Set `VITE_SHOW_DEMO_LOGINS=false` in production to hide the demo-account shortcuts on the sign-in page
+
 Seller portal: http://localhost:5173/seller  
 Become a seller: http://localhost:5173/sell  
 

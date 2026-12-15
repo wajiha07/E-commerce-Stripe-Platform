@@ -17,7 +17,7 @@ export class CatalogService {
   private productInclude = {
     images: { orderBy: { sortOrder: 'asc' as const } },
     variants: { where: { isActive: true }, orderBy: { size: 'asc' as const } },
-    category: true,
+    category: { include: { parent: { select: { id: true, name: true, slug: true } } } },
     seller: {
       select: {
         id: true,
@@ -28,9 +28,26 @@ export class CatalogService {
     },
   };
 
+  private csv(value?: string) {
+    return (value || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+  }
+
   async list(query: ProductQueryDto, admin = false) {
     const page = query.page || 1;
     const limit = Math.min(query.limit || 12, 48);
+    const sizes = this.csv(query.size);
+    const colors = this.csv(query.color);
+    const variantFilter: Prisma.ProductVariantWhereInput = {
+      isActive: true,
+      ...(sizes.length ? { size: { in: sizes } } : {}),
+      ...(colors.length ? { color: { in: colors } } : {}),
+      ...(query.inStock === 'true' ? { stock: { gt: 0 } } : {}),
+    };
+    const hasVariantFilter = sizes.length || colors.length || query.inStock === 'true';
     const where: Prisma.ProductWhereInput = {
       ...(admin ? {} : { isActive: true }),
       ...(query.search
@@ -62,10 +79,14 @@ export class CatalogService {
       ...(query.newArrival === 'true' ? { isNewArrival: true } : {}),
       ...(query.sellerId ? { sellerId: query.sellerId } : {}),
       ...(query.seller ? { seller: { storeSlug: query.seller } } : {}),
+      ...(query.onSale === 'true' ? { compareAt: { not: null } } : {}),
+      ...(hasVariantFilter ? { variants: { some: variantFilter } } : {}),
     };
 
-    const orderBy: Prisma.ProductOrderByWithRelationInput =
-      query.sort === 'price_asc'
+    const orderBy: Prisma.ProductOrderByWithRelationInput | Prisma.ProductOrderByWithRelationInput[] =
+      query.sort === 'rating'
+        ? [{ ratingAvg: 'desc' }, { ratingCount: 'desc' }]
+        : query.sort === 'price_asc'
         ? { basePrice: 'asc' }
         : query.sort === 'price_desc'
           ? { basePrice: 'desc' }
@@ -94,6 +115,86 @@ export class CatalogService {
     });
     if (!product) throw new NotFoundException('Product not found');
     return product;
+  }
+
+  /** Filter options for the storefront: sizes, colors, price range. */
+  async facets(category?: string) {
+    const productWhere: Prisma.ProductWhereInput = {
+      isActive: true,
+      ...(category
+        ? {
+            OR: [
+              { category: { slug: category } },
+              { category: { parent: { slug: category } } },
+            ],
+          }
+        : {}),
+    };
+    const [sizes, colors, price] = await Promise.all([
+      this.prisma.productVariant.groupBy({
+        by: ['size'],
+        where: { isActive: true, product: productWhere },
+        _count: { _all: true },
+      }),
+      this.prisma.productVariant.groupBy({
+        by: ['color', 'colorHex'],
+        where: { isActive: true, product: productWhere },
+        _count: { _all: true },
+      }),
+      this.prisma.product.aggregate({
+        where: productWhere,
+        _min: { basePrice: true },
+        _max: { basePrice: true },
+      }),
+    ]);
+    const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'ONESIZE'];
+    const rank = (s: string) => {
+      const i = SIZE_ORDER.indexOf(s.toUpperCase());
+      return i === -1 ? 100 + (Number(s) || 0) : i;
+    };
+    const colorMap = new Map<string, string | null>();
+    for (const c of colors) if (!colorMap.has(c.color) || c.colorHex) colorMap.set(c.color, c.colorHex);
+    return {
+      sizes: sizes.map((s) => s.size).sort((a, b) => rank(a) - rank(b)),
+      colors: [...colorMap.entries()]
+        .map(([name, hex]) => ({ name, hex }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      price: {
+        min: Math.floor(Number(price._min.basePrice ?? 0)),
+        max: Math.ceil(Number(price._max.basePrice ?? 0)),
+      },
+    };
+  }
+
+  /** Same category first, then same seller, excluding the product itself. */
+  async related(slug: string, limit = 4) {
+    const product = await this.prisma.product.findFirst({
+      where: { slug, isActive: true },
+      select: { id: true, categoryId: true, sellerId: true, category: { select: { parentId: true } } },
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    const take = Math.min(Math.max(limit, 1), 12);
+    const sameCategory = await this.prisma.product.findMany({
+      where: { isActive: true, id: { not: product.id }, categoryId: product.categoryId },
+      include: this.productInclude,
+      orderBy: [{ isBestseller: 'desc' }, { ratingAvg: 'desc' }],
+      take,
+    });
+    if (sameCategory.length >= take) return sameCategory;
+    const fill = await this.prisma.product.findMany({
+      where: {
+        isActive: true,
+        id: { notIn: [product.id, ...sameCategory.map((p) => p.id)] },
+        OR: [
+          ...(product.category.parentId ? [{ category: { parentId: product.category.parentId } }] : []),
+          ...(product.sellerId ? [{ sellerId: product.sellerId }] : []),
+        ],
+      },
+      include: this.productInclude,
+      orderBy: [{ isBestseller: 'desc' }, { createdAt: 'desc' }],
+      take: take - sameCategory.length,
+    });
+    return [...sameCategory, ...fill];
   }
 
   async byId(id: string) {

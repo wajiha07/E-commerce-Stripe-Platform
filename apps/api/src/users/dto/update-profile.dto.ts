@@ -22,4 +22,8 @@ export class UpdateProfileDto {
   @MinLength(8)
   @MaxLength(72)
   password?: string;
+
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
 }

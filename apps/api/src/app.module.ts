@@ -21,6 +21,9 @@ import { SettingsModule } from './settings/settings.module';
 import { AdminModule } from './admin/admin.module';
 import { SellersModule } from './sellers/sellers.module';
 import { HealthModule } from './health/health.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { WishlistModule } from './wishlist/wishlist.module';
+import { NewsletterModule } from './newsletter/newsletter.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { validateEnv } from './config/env.validation';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
@@ -75,6 +78,9 @@ const staticImports = WEB_DIST_PATH
     SettingsModule,
     SellersModule,
     AdminModule,
+    ReviewsModule,
+    WishlistModule,
+    NewsletterModule,
     ...staticImports,
   ],
   providers: [

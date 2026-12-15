@@ -25,6 +25,18 @@ export class OrdersService {
     return `LN-${n}-${r}`;
   }
 
+  /** Store-level pricing rules managed in Admin → Settings (shipping_defaults). */
+  private async pricingDefaults() {
+    const row = await this.prisma.storeSetting.findUnique({ where: { key: 'shipping_defaults' } });
+    const value = (row?.value || {}) as { freeShippingThreshold?: number; taxRate?: number };
+    const threshold = Number(value.freeShippingThreshold);
+    const taxRate = Number(value.taxRate);
+    return {
+      freeShippingThreshold: Number.isFinite(threshold) && threshold > 0 ? threshold : 0,
+      taxRate: Number.isFinite(taxRate) && taxRate >= 0 && taxRate < 1 ? taxRate : 0.08,
+    };
+  }
+
   async checkout(userId: string | undefined, dto: CheckoutDto) {
     const cart = await this.cart.getOrCreate(userId, dto.guestId);
     if (!cart.items.length) throw new BadRequestException('Cart is empty');
@@ -58,8 +70,20 @@ export class OrdersService {
       couponId = coupon.id;
     }
 
-    const shippingAmount = Number(shipping.price);
-    const taxAmount = Math.round((cart.subtotal - discountAmount) * 0.08 * 100) / 100;
+    const pricing = await this.pricingDefaults();
+    const merchandise = cart.subtotal - discountAmount;
+    // Free standard shipping: once the order qualifies, the cheapest paid method costs nothing.
+    const cheapestPaid = await this.prisma.shippingMethod.findFirst({
+      where: { isActive: true, price: { gt: 0 } },
+      orderBy: { price: 'asc' },
+      select: { id: true },
+    });
+    const qualifiesForFree =
+      pricing.freeShippingThreshold > 0 &&
+      merchandise >= pricing.freeShippingThreshold &&
+      shipping.id === cheapestPaid?.id;
+    const shippingAmount = qualifiesForFree ? 0 : Number(shipping.price);
+    const taxAmount = Math.round(merchandise * pricing.taxRate * 100) / 100;
     const total =
       Math.round((cart.subtotal - discountAmount + shippingAmount + taxAmount) * 100) / 100;
     const feePercent = Number(seller.platformFeePercent);

@@ -13,6 +13,19 @@ export class CatalogController {
     return this.catalog.list(query);
   }
 
+  // Must be declared before ':slug'
+  @Public()
+  @Get('facets')
+  facets(@Query('category') category?: string) {
+    return this.catalog.facets(category);
+  }
+
+  @Public()
+  @Get(':slug/related')
+  related(@Param('slug') slug: string, @Query('limit') limit?: string) {
+    return this.catalog.related(slug, limit ? Number(limit) || 4 : 4);
+  }
+
   @Public()
   @Get(':slug')
   bySlug(@Param('slug') slug: string) {

@@ -7,6 +7,9 @@ const img = (id: string) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=80`;
 
 async function main() {
+  await prisma.review.deleteMany();
+  await prisma.wishlistItem.deleteMany();
+  await prisma.newsletterSubscriber.deleteMany();
   await prisma.orderItem.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.order.deleteMany();
@@ -110,7 +113,7 @@ async function main() {
       name: 'Men',
       slug: 'men',
       description: 'Tailored essentials with quiet luxury',
-      imageUrl: img('photo-1487222477894-8943e31ffaa6'),
+      imageUrl: img('photo-1617137968427-85924c800a22'),
       sortOrder: 2,
     },
   });
@@ -227,7 +230,7 @@ async function main() {
       isFeatured: true,
       isBestseller: true,
       isNewArrival: true,
-      images: [img('photo-1594938298603-c8148c4dae35'), img('photo-1487222477894-8943e31ffaa6')],
+      images: [img('photo-1594938298603-c8148c4dae35'), img('photo-1617137968427-85924c800a22')],
     },
     {
       name: 'Harbor Cashmere Crew',
@@ -404,7 +407,7 @@ async function main() {
       isFeatured: false,
       isBestseller: false,
       isNewArrival: true,
-      images: [img('photo-1624222247344-550fb60583fd')],
+      images: [img('photo-1664286074176-5206ee5dc878')],
     },
     {
       name: 'Aperture Bomber',
@@ -550,6 +553,57 @@ async function main() {
       },
     ],
   });
+
+  // Sample reviews from a handful of shoppers so product pages feel alive.
+  const reviewers = await Promise.all(
+    [
+      ['Noor', 'Haddad'],
+      ['Elena', 'Marchetti'],
+      ['James', 'Okafor'],
+      ['Priya', 'Raman'],
+      ['Lucas', 'Weber'],
+    ].map(([firstName, lastName]) =>
+      prisma.user.create({
+        data: {
+          email: `${firstName.toLowerCase()}@reviewers.lunaire.test`,
+          passwordHash,
+          firstName,
+          lastName,
+          role: Role.CUSTOMER,
+        },
+      }),
+    ),
+  );
+  const reviewTemplates: { rating: number; title: string; body: string; fit: string }[] = [
+    { rating: 5, title: 'Beautifully made', body: 'The fabric feels substantial and the cut is exactly as pictured. Already reaching for it every week.', fit: 'true' },
+    { rating: 4, title: 'Lovely, runs a touch large', body: 'Quality is excellent and the colour is rich in person. I would size down if you are between sizes.', fit: 'large' },
+    { rating: 5, title: 'Worth every penny', body: 'Understated and elegant. Packaging was thoughtful and delivery was quicker than expected.', fit: 'true' },
+    { rating: 3, title: 'Good, not perfect', body: 'Nice piece overall but the sleeves were slightly short for me. Customer service was very helpful with the exchange.', fit: 'small' },
+    { rating: 5, title: 'A new staple', body: 'Pairs with everything in my wardrobe. Washed well with no shrinking. Would buy in another colour.', fit: 'true' },
+  ];
+  const allProducts = await prisma.product.findMany({ select: { id: true }, orderBy: { createdAt: 'asc' } });
+  for (const [pi, product] of allProducts.entries()) {
+    const n = 1 + (pi % reviewers.length);
+    const ratings: number[] = [];
+    for (let r = 0; r < n; r++) {
+      const t = reviewTemplates[(pi + r) % reviewTemplates.length];
+      ratings.push(t.rating);
+      await prisma.review.create({
+        data: {
+          productId: product.id,
+          userId: reviewers[r].id,
+          ...t,
+          isVerified: r % 2 === 0,
+          createdAt: new Date(Date.now() - (pi * 3 + r) * 86_400_000),
+        },
+      });
+    }
+    const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { ratingAvg: Math.round(avg * 100) / 100, ratingCount: ratings.length },
+    });
+  }
 
   console.log('Seed complete.');
   console.log('Admin:', admin.email, 'Password123!');
